@@ -14,14 +14,23 @@ const levelDesc = document.getElementById("level-desc");
 const messageEl = document.getElementById("message");
 const btnReset = document.getElementById("btn-reset");
 const btnRestart = document.getElementById("btn-restart");
+const btnSound = document.getElementById("btn-sound");
 const btnNext = document.getElementById("btn-next");
 const startScreen = document.getElementById("start-screen");
 const btnStart = document.getElementById("btn-start");
+
+if (btnSound) {
+  btnSound.addEventListener("click", () => {
+    const on = SoundManager.toggle();
+    btnSound.textContent = on ? "Sound: ON" : "Sound: OFF";
+  });
+}
 
 if (btnStart && startScreen) {
   btnStart.addEventListener("click", () => {
     startScreen.classList.add("hidden");
     lastFrameTime = performance.now();
+    SoundManager.startMusic();
   });
 }
 
@@ -318,6 +327,7 @@ function drawSecurityLasers(level, now) {
     player.y = start.y;
     laserAlertMsg = "DETECTED! Security laser triggered — returning to start.";
     laserAlertUntil = now + 2200;
+    SoundManager.playAlarm();
   }
 }
 
@@ -517,6 +527,7 @@ function drawGame() {
     if (timeRemaining <= 0) {
       levelFailed = true;
       gameState = GAME_STATES.LOSE;
+      SoundManager.playLose();
     }
   }
 
@@ -724,6 +735,7 @@ function drawGame() {
       const levelPoints = 100 + timeBonus;
       levelScores[currentLevelIndex] = levelPoints;
       addScore(levelPoints);
+      SoundManager.playWin();
     }
     statusDisplay.textContent = "ALARM DISABLED";
     statusDisplay.className = "value status-disabled";
@@ -986,6 +998,7 @@ canvas.addEventListener("pointerup", (e) => {
       moves += 1;
       movesDisplay.textContent = String(moves);
       addScore(10);
+      SoundManager.playLaser();
     }
   } else if (!dragMoved) {
     // Click rotates mirror 90 degrees between "/" and "\"
@@ -993,6 +1006,7 @@ canvas.addEventListener("pointerup", (e) => {
     moves += 1;
     movesDisplay.textContent = String(moves);
     addScore(10);
+    SoundManager.playLaser();
   }
 
   draggedMirror = null;
