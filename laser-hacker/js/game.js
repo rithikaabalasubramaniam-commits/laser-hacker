@@ -137,10 +137,11 @@ function resetSecurityAlarm() {
 // Live collision state updated every frame and on movement
 const collisionState = {
   playerBlocked: false,
-  blockedBy: null, // "wall" | "firewall" | "emitter" | "alarm" | "mirror" | null
+  blockedBy: null, // "wall" | "firewall" | "emitter" | "alarm" | "mirror" | "blocker" | null
   sensorHit: false,
   laserMirrorHits: 0,
   laserReachedAlarm: false,
+  laserBlockedByBlocker: false,
   playerHitSecurityLaser: false
 };
 
@@ -342,6 +343,7 @@ function traceLaser(blockers = []) {
   let outcome = "armed";
   let triggeredSensor = null;
   let mirrorHits = 0;
+  let blockedByBlocker = false;
 
   for (let step = 0; step < 64; step++) {
     const key = `${r},${c},${dir}`;
@@ -365,7 +367,10 @@ function traceLaser(blockers = []) {
     points.push(centerOf(r, c));
 
     if (level.walls.some((w) => w.r === r && w.c === c)) break;
-    if (blockers.some((b) => b.r === r && b.c === c)) break;
+    if (blockers.some((b) => b.r === r && b.c === c)) {
+      blockedByBlocker = true;
+      break;
+    }
 
     if (level.sensors.some((s) => s.r === r && s.c === c)) {
       outcome = "alert";
@@ -388,6 +393,7 @@ function traceLaser(blockers = []) {
   collisionState.laserMirrorHits = mirrorHits;
   collisionState.sensorHit = outcome === "alert";
   collisionState.laserReachedAlarm = outcome === "disabled";
+  collisionState.laserBlockedByBlocker = blockedByBlocker;
 
   return { points, outcome, triggeredSensor };
 }
