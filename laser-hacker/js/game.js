@@ -18,7 +18,26 @@ const WALL_PAD = 18; // Outer security room wall thickness
 
 const LEVELS = [
   {
-    name: "Level 1: Perimeter Breach",
+    name: "Level 1 (Training): Basic Redirection",
+    desc: "No time pressure! Click the glowing mirror to rotate it and redirect the laser straight into the Alarm Core.",
+    isTraining: true,
+    rows: 5,
+    cols: 6,
+    playerStart: { r: 4, c: 0 },
+    emitter: { r: 1, c: 0, dir: "R" },
+    alarm: { r: 4, c: 3 },
+    walls: [
+      { r: 1, c: 5 }
+    ],
+    sensors: [],
+    securityLasers: [],
+    mirrors: [
+      // Start as "/" (bounces UP). One click turns it to "\" (bounces DOWN into the Alarm Core).
+      { r: 1, c: 3, type: "/" }
+    ]
+  },
+  {
+    name: "Level 2: Perimeter Breach",
     desc: "Use WASD / Arrow Keys to move your hacker. Click mirrors to rotate them and disable the Alarm Core.",
     rows: 5,
     cols: 6,
@@ -42,7 +61,7 @@ const LEVELS = [
     ]
   },
   {
-    name: "Level 2: Vault Firewall",
+    name: "Level 3: Vault Firewall",
     desc: "Use WASD / Arrow Keys to move around firewalls. Route the laser past the Tripwire Sensor to the Alarm Core.",
     rows: 6,
     cols: 7,
@@ -541,6 +560,18 @@ function drawGame() {
   ctx.textBaseline = "middle";
   ctx.fillText(securityAlarm.status, al.x, al.y + 1);
 
+  // Training level guidance hint (only shown before completion)
+  if (level.isTraining && securityAlarm.active) {
+    const m = mirrors[0];
+    const mp = centerOf(m.r, m.c);
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 240, 255, 0.9)";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CLICK TO ROTATE", mp.x, mp.y - 32);
+    ctx.restore();
+  }
+
   // Player character sprite
   drawPlayer();
 
@@ -550,7 +581,10 @@ function drawGame() {
     statusDisplay.textContent = "ALARM DISABLED";
     statusDisplay.className = "value status-disabled";
     messageEl.style.color = "#2cff8c";
-    if (currentLevelIndex < LEVELS.length - 1) {
+    if (level.isTraining) {
+      messageEl.textContent = "Training Complete! You redirected the laser and disabled the alarm.";
+      btnNext.hidden = false;
+    } else if (currentLevelIndex < LEVELS.length - 1) {
       messageEl.textContent = "Access granted! Alarm disabled. Proceed to the next level.";
       btnNext.hidden = false;
     } else {
