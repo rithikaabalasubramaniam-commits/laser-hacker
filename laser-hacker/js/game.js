@@ -93,6 +93,19 @@ let levelWon = false;
 let laserAlertMsg = "";
 let laserAlertUntil = 0;
 
+// Dedicated Security Alarm object
+const securityAlarm = {
+  active: true,
+  status: "ARMED", // "ARMED" | "ALERT" | "DISABLED"
+  pulse: 0
+};
+
+function resetSecurityAlarm() {
+  securityAlarm.active = true;
+  securityAlarm.status = "ARMED";
+  securityAlarm.pulse = 0;
+}
+
 // Drag-and-drop state for movable mirrors
 let draggedMirror = null;
 let dragMoved = false;
@@ -202,6 +215,7 @@ function loadLevel(index) {
   const level = getLevel();
   moves = 0;
   levelWon = false;
+  resetSecurityAlarm();
   mirrors = level.mirrors.map((m) => ({ ...m }));
 
   canvas.width = level.cols * CELL_SIZE + WALL_PAD * 2;
@@ -454,31 +468,67 @@ function drawGame() {
   ctx.textBaseline = "middle";
   ctx.fillText(DIRS[level.emitter.dir].arrow, em.x, em.y + 1);
 
-  // Alarm Core
-  const al = centerOf(level.alarm.r, level.alarm.c);
-  const disabled = outcome === "disabled";
-  ctx.beginPath();
-  ctx.arc(al.x, al.y, 20, 0, Math.PI * 2);
-  ctx.fillStyle = disabled ? "#062b18" : "#2b1a00";
-  ctx.fill();
-  ctx.strokeStyle = disabled ? "#2cff8c" : "#ffb800";
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.fillStyle = disabled ? "#2cff8c" : "#ffb800";
-  ctx.font = "bold 11px Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("ALM", al.x, al.y + 1);
-
   // Draw security laser beams (horizontal/vertical with activation cycle)
   const now = performance.now();
   drawSecurityLasers(level, now);
+
+  // Update security alarm activation / disabling state
+  if (outcome === "disabled") {
+    securityAlarm.active = false;
+    securityAlarm.status = "DISABLED";
+  } else if (now < laserAlertUntil || outcome === "alert") {
+    securityAlarm.active = true;
+    securityAlarm.status = "ALERT";
+  } else {
+    securityAlarm.active = true;
+    securityAlarm.status = "ARMED";
+  }
+
+  // Draw Security Alarm object with pulsing state ring & label
+  const al = centerOf(level.alarm.r, level.alarm.c);
+  securityAlarm.pulse = (Math.sin(now / 260) + 1) / 2;
+  const alColor =
+    securityAlarm.status === "DISABLED"
+      ? "#2cff8c"
+      : securityAlarm.status === "ALERT"
+      ? "#ff3b5c"
+      : "#ffb800";
+  const alBg =
+    securityAlarm.status === "DISABLED"
+      ? "#062b18"
+      : securityAlarm.status === "ALERT"
+      ? "#3d0b17"
+      : "#2b1a00";
+
+  if (securityAlarm.active) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(al.x, al.y, 24 + securityAlarm.pulse * 6, 0, Math.PI * 2);
+    ctx.strokeStyle = alColor;
+    ctx.globalAlpha = 0.25 + securityAlarm.pulse * 0.35;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.beginPath();
+  ctx.arc(al.x, al.y, 20, 0, Math.PI * 2);
+  ctx.fillStyle = alBg;
+  ctx.fill();
+  ctx.strokeStyle = alColor;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = alColor;
+  ctx.font = "bold 9px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(securityAlarm.status, al.x, al.y + 1);
 
   // Player character sprite
   drawPlayer();
 
   // Update HUD
-  if (outcome === "disabled") {
+  if (!securityAlarm.active) {
     levelWon = true;
     statusDisplay.textContent = "ALARM DISABLED";
     statusDisplay.className = "value status-disabled";
@@ -490,7 +540,7 @@ function drawGame() {
       messageEl.textContent = "All alarms disabled! You hacked the entire system.";
     }
   } else if (now < laserAlertUntil) {
-    statusDisplay.textContent = "DETECTED";
+    statusDisplay.textContent = "ALARM ALERT";
     statusDisplay.className = "value status-alert";
     messageEl.style.color = "#ff3b5c";
     messageEl.textContent = laserAlertMsg;
