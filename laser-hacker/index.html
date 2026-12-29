@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laser Hacker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="brand">
+        <span class="badge">SYSTEM</span>
+        <h1>LASER HACKER</h1>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <span class="label">LEVEL</span>
+          <span id="level-display" class="value">1 / 2</span>
+        </div>
+        <div class="stat">
+          <span class="label">STATUS</span>
+          <span id="status-display" class="value status-armed">ALARM ARMED</span>
+        </div>
+        <div class="stat">
+          <span class="label">MOVES</span>
+          <span id="moves-display" class="value">0</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div class="briefing">
+        <h2 id="level-title">Level 1: Perimeter Breach</h2>
+        <p id="level-desc">Click mirrors to rotate them and route the cyan laser beam into the Alarm Core to disable it.</p>
+      </div>
+
+      <div class="board-wrap">
+        <div id="grid" class="grid" role="grid" aria-label="Laser Hacker grid"></div>
+        <svg id="laser-layer" class="laser-layer" aria-hidden="true"></svg>
+      </div>
+
+      <div class="legend">
+        <span><i class="dot dot-emitter"></i> Emitter</span>
+        <span><i class="dot dot-mirror"></i> Rotatable Mirror (Click)</span>
+        <span><i class="dot dot-alarm"></i> Alarm Core (Objective)</span>
+        <span><i class="dot dot-wall"></i> Firewall</span>
+        <span><i class="dot dot-sensor"></i> Tripwire Sensor</span>
+      </div>
+
+      <div class="controls">
+        <button id="btn-reset" class="btn">Reset Level</button>
+        <button id="btn-next" class="btn btn-primary" hidden>Next Level</button>
+      </div>
+
+      <div id="message" class="message" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
