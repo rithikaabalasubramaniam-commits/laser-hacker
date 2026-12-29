@@ -14,6 +14,7 @@ const btnReset = document.getElementById("btn-reset");
 const btnNext = document.getElementById("btn-next");
 
 const CELL_SIZE = 72;
+const WALL_PAD = 18; // Outer security room wall thickness
 
 const LEVELS = [
   {
@@ -85,8 +86,8 @@ function loadLevel(index) {
   levelWon = false;
   mirrors = level.mirrors.map((m) => ({ ...m }));
 
-  canvas.width = level.cols * CELL_SIZE;
-  canvas.height = level.rows * CELL_SIZE;
+  canvas.width = level.cols * CELL_SIZE + WALL_PAD * 2;
+  canvas.height = level.rows * CELL_SIZE + WALL_PAD * 2;
 
   levelDisplay.textContent = `${index + 1} / ${LEVELS.length}`;
   levelTitle.textContent = level.name;
@@ -100,8 +101,8 @@ function loadLevel(index) {
 
 function centerOf(r, c) {
   return {
-    x: c * CELL_SIZE + CELL_SIZE / 2,
-    y: r * CELL_SIZE + CELL_SIZE / 2
+    x: WALL_PAD + c * CELL_SIZE + CELL_SIZE / 2,
+    y: WALL_PAD + r * CELL_SIZE + CELL_SIZE / 2
   };
 }
 
@@ -158,40 +159,99 @@ function traceLaser() {
   return { points, outcome, triggeredSensor };
 }
 
+function drawSecurityRoom(level) {
+  const roomW = level.cols * CELL_SIZE;
+  const roomH = level.rows * CELL_SIZE;
+
+  // Outer reinforced concrete / steel perimeter wall
+  ctx.fillStyle = "#162033";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#2b3e5e";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+  // Subtle corner bolts on outer wall
+  ctx.fillStyle = "#3f5880";
+  const bolts = [
+    [9, 9],
+    [canvas.width - 9, 9],
+    [9, canvas.height - 9],
+    [canvas.width - 9, canvas.height - 9]
+  ];
+  bolts.forEach(([bx, by]) => {
+    ctx.beginPath();
+    ctx.arc(bx, by, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Main security room floor base
+  ctx.fillStyle = "#080e1a";
+  ctx.fillRect(WALL_PAD, WALL_PAD, roomW, roomH);
+
+  // Checkerboard metallic floor tiles
+  for (let r = 0; r < level.rows; r++) {
+    for (let c = 0; c < level.cols; c++) {
+      const tx = WALL_PAD + c * CELL_SIZE;
+      const ty = WALL_PAD + r * CELL_SIZE;
+      ctx.fillStyle = (r + c) % 2 === 0 ? "#0a1222" : "#0d1629";
+      ctx.fillRect(tx, ty, CELL_SIZE, CELL_SIZE);
+
+      // Subtle tile inner seam
+      ctx.strokeStyle = "rgba(42, 66, 105, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tx, ty, CELL_SIZE, CELL_SIZE);
+    }
+  }
+
+  // Highlighted Laser Security Area border (hazard amber dashed frame)
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 184, 0, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(WALL_PAD + 3, WALL_PAD + 3, roomW - 6, roomH - 6);
+  ctx.restore();
+
+  // Floor vent detail in top-left corner area of the security zone
+  ctx.save();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.fillRect(WALL_PAD + 8, WALL_PAD + roomH - 22, 26, 14);
+  ctx.strokeStyle = "rgba(84, 118, 168, 0.4)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(WALL_PAD + 11, WALL_PAD + roomH - 19 + i * 3);
+    ctx.lineTo(WALL_PAD + 31, WALL_PAD + roomH - 19 + i * 3);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawGame() {
   const level = getLevel();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Background
-  ctx.fillStyle = "#060a12";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Draw 2D security room background, walls, floor tiles, and laser security zone
+  drawSecurityRoom(level);
 
-  // Grid lines
-  ctx.strokeStyle = "rgba(30, 47, 77, 0.55)";
-  ctx.lineWidth = 1;
-  for (let r = 0; r <= level.rows; r++) {
-    ctx.beginPath();
-    ctx.moveTo(0, r * CELL_SIZE);
-    ctx.lineTo(canvas.width, r * CELL_SIZE);
-    ctx.stroke();
-  }
-  for (let c = 0; c <= level.cols; c++) {
-    ctx.beginPath();
-    ctx.moveTo(c * CELL_SIZE, 0);
-    ctx.lineTo(c * CELL_SIZE, canvas.height);
-    ctx.stroke();
-  }
-
-  // Walls (Firewalls)
+  // Internal Walls (Firewalls)
   level.walls.forEach(({ r, c }) => {
-    const x = c * CELL_SIZE + 4;
-    const y = r * CELL_SIZE + 4;
+    const x = WALL_PAD + c * CELL_SIZE + 4;
+    const y = WALL_PAD + r * CELL_SIZE + 4;
     const size = CELL_SIZE - 8;
     ctx.fillStyle = "#16233b";
-    ctx.strokeStyle = "#2b4269";
+    ctx.strokeStyle = "#314c78";
     ctx.lineWidth = 2;
     ctx.fillRect(x, y, size, size);
     ctx.strokeRect(x, y, size, size);
+
+    // Diagonal structural brace
+    ctx.strokeStyle = "rgba(72, 108, 160, 0.25)";
+    ctx.beginPath();
+    ctx.moveTo(x + 6, y + 6);
+    ctx.lineTo(x + size - 6, y + size - 6);
+    ctx.moveTo(x + size - 6, y + 6);
+    ctx.lineTo(x + 6, y + size - 6);
+    ctx.stroke();
   });
 
   // Trace laser first so we know outcome
@@ -311,8 +371,9 @@ canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
   const scaleY = canvas.height / rect.height;
-  const x = (e.clientX - rect.left) * scaleX;
-  const y = (e.clientY - rect.top) * scaleY;
+  const x = (e.clientX - rect.left) * scaleX - WALL_PAD;
+  const y = (e.clientY - rect.top) * scaleY - WALL_PAD;
+  if (x < 0 || y < 0) return;
   const c = Math.floor(x / CELL_SIZE);
   const r = Math.floor(y / CELL_SIZE);
 
