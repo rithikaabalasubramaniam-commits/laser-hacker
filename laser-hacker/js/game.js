@@ -15,6 +15,15 @@ const messageEl = document.getElementById("message");
 const btnReset = document.getElementById("btn-reset");
 const btnRestart = document.getElementById("btn-restart");
 const btnNext = document.getElementById("btn-next");
+const startScreen = document.getElementById("start-screen");
+const btnStart = document.getElementById("btn-start");
+
+if (btnStart && startScreen) {
+  btnStart.addEventListener("click", () => {
+    startScreen.classList.add("hidden");
+    lastFrameTime = performance.now();
+  });
+}
 
 const CELL_SIZE = 72;
 const WALL_PAD = 18; // Outer security room wall thickness
