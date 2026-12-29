@@ -106,6 +106,16 @@ function resetSecurityAlarm() {
   securityAlarm.pulse = 0;
 }
 
+// Live collision state updated every frame and on movement
+const collisionState = {
+  playerBlocked: false,
+  blockedBy: null, // "wall" | "firewall" | "emitter" | "alarm" | "mirror" | null
+  sensorHit: false,
+  laserMirrorHits: 0,
+  laserReachedAlarm: false,
+  playerHitSecurityLaser: false
+};
+
 // Drag-and-drop state for movable mirrors
 let draggedMirror = null;
 let dragMoved = false;
@@ -187,6 +197,7 @@ function drawSecurityLasers(level, now) {
     }
   });
 
+  collisionState.playerHitSecurityLaser = detected;
   if (detected && !levelWon) {
     // Reset player to starting position on detection
     const start = centerOf(level.playerStart.r, level.playerStart.c);
@@ -253,6 +264,7 @@ function traceLaser() {
   const visited = new Set();
   let outcome = "armed";
   let triggeredSensor = null;
+  let mirrorHits = 0;
 
   for (let step = 0; step < 64; step++) {
     const key = `${r},${c},${dir}`;
@@ -290,9 +302,14 @@ function traceLaser() {
 
     const mirror = mirrors.find((m) => m.r === r && m.c === c);
     if (mirror) {
+      mirrorHits += 1;
       dir = REFLECT[mirror.type][dir];
     }
   }
+
+  collisionState.laserMirrorHits = mirrorHits;
+  collisionState.sensorHit = outcome === "alert";
+  collisionState.laserReachedAlarm = outcome === "disabled";
 
   return { points, outcome, triggeredSensor };
 }
@@ -595,33 +612,63 @@ function drawPlayer() {
   ctx.restore();
 }
 
-function canMoveTo(nx, ny) {
+function circleHitsRect(cx, cy, radius, rx, ry, rw, rh) {
+  const closestX = Math.max(rx, Math.min(cx, rx + rw));
+  const closestY = Math.max(ry, Math.min(cy, ry + rh));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy < radius * radius;
+}
+
+function getPlayerCollision(nx, ny) {
   const level = getLevel();
   const minX = WALL_PAD + player.radius;
   const maxX = WALL_PAD + level.cols * CELL_SIZE - player.radius;
   const minY = WALL_PAD + player.radius;
   const maxY = WALL_PAD + level.rows * CELL_SIZE - player.radius;
 
-  // Restrict to outer security room walls
+  // Outer perimeter room walls
   if (nx < minX || nx > maxX || ny < minY || ny > maxY) {
-    return false;
+    return "wall";
   }
 
-  // Restrict against internal firewall blocks
+  // Internal firewall blocks
   for (const w of level.walls) {
     const wx = WALL_PAD + w.c * CELL_SIZE + 4;
     const wy = WALL_PAD + w.r * CELL_SIZE + 4;
-    const size = CELL_SIZE - 8;
-    const closestX = Math.max(wx, Math.min(nx, wx + size));
-    const closestY = Math.max(wy, Math.min(ny, wy + size));
-    const dx = nx - closestX;
-    const dy = ny - closestY;
-    if (dx * dx + dy * dy < player.radius * player.radius) {
-      return false;
+    if (circleHitsRect(nx, ny, player.radius, wx, wy, CELL_SIZE - 8, CELL_SIZE - 8)) {
+      return "firewall";
     }
   }
 
-  return true;
+  // Emitter console
+  const em = centerOf(level.emitter.r, level.emitter.c);
+  if (circleHitsRect(nx, ny, player.radius, em.x - 18, em.y - 18, 36, 36)) {
+    return "emitter";
+  }
+
+  // Alarm core
+  const al = centerOf(level.alarm.r, level.alarm.c);
+  if (Math.hypot(nx - al.x, ny - al.y) < player.radius + 18) {
+    return "alarm";
+  }
+
+  // Mirrors
+  for (const m of mirrors) {
+    const mp = centerOf(m.r, m.c);
+    if (Math.hypot(nx - mp.x, ny - mp.y) < player.radius + 14) {
+      return "mirror";
+    }
+  }
+
+  return null;
+}
+
+function canMoveTo(nx, ny) {
+  const hit = getPlayerCollision(nx, ny);
+  collisionState.playerBlocked = hit !== null;
+  collisionState.blockedBy = hit;
+  return hit === null;
 }
 
 // Keyboard movement (Arrow keys & WASD)
