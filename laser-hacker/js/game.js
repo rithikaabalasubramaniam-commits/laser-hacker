@@ -7,6 +7,7 @@ const ctx = canvas.getContext("2d");
 const levelDisplay = document.getElementById("level-display");
 const statusDisplay = document.getElementById("status-display");
 const movesDisplay = document.getElementById("moves-display");
+const scoreDisplay = document.getElementById("score-display");
 const timerDisplay = document.getElementById("timer-display");
 const levelTitle = document.getElementById("level-title");
 const levelDesc = document.getElementById("level-desc");
@@ -119,6 +120,8 @@ const REFLECT = {
 
 let currentLevelIndex = 0;
 let moves = 0;
+let score = 0;
+let levelScores = [];
 let mirrors = [];
 let levelWon = false;
 let levelFailed = false;
@@ -126,6 +129,13 @@ let timeRemaining = null;
 let lastFrameTime = performance.now();
 let laserAlertMsg = "";
 let laserAlertUntil = 0;
+
+function addScore(points) {
+  score += points;
+  if (scoreDisplay) {
+    scoreDisplay.textContent = String(score);
+  }
+}
 
 // Dedicated Security Alarm object
 const securityAlarm = {
@@ -685,18 +695,25 @@ function drawGame() {
     messageEl.style.color = "#ff3b5c";
     messageEl.textContent = "Time's up! Security locked down. Click Reset Level to try again.";
   } else if (!securityAlarm.active) {
-    levelWon = true;
+    if (!levelWon) {
+      levelWon = true;
+      const timeBonus = timeRemaining !== null ? Math.ceil(timeRemaining) * 5 : 0;
+      const levelPoints = 100 + timeBonus;
+      levelScores[currentLevelIndex] = levelPoints;
+      addScore(levelPoints);
+    }
     statusDisplay.textContent = "ALARM DISABLED";
     statusDisplay.className = "value status-disabled";
     messageEl.style.color = "#2cff8c";
+    const earned = levelScores[currentLevelIndex] || 0;
     if (level.isTraining) {
-      messageEl.textContent = "Training Complete! You redirected the laser and disabled the alarm.";
+      messageEl.textContent = `Training Complete! +${earned} pts. Alarm disabled.`;
       btnNext.hidden = false;
     } else if (currentLevelIndex < LEVELS.length - 1) {
-      messageEl.textContent = "Access granted! Alarm disabled. Proceed to the next level.";
+      messageEl.textContent = `Access granted! +${earned} pts. Proceed to the next level.`;
       btnNext.hidden = false;
     } else {
-      messageEl.textContent = "All alarms disabled! You hacked the entire system.";
+      messageEl.textContent = `All alarms disabled! Final Score: ${score} pts.`;
     }
   } else if (now < laserAlertUntil) {
     statusDisplay.textContent = "ALARM ALERT";
@@ -915,12 +932,14 @@ canvas.addEventListener("pointerup", (e) => {
       draggedMirror.c = target.c;
       moves += 1;
       movesDisplay.textContent = String(moves);
+      addScore(10);
     }
   } else if (!dragMoved) {
     // Click rotates mirror 90 degrees between "/" and "\"
     draggedMirror.type = draggedMirror.type === "/" ? "\\" : "/";
     moves += 1;
     movesDisplay.textContent = String(moves);
+    addScore(10);
   }
 
   draggedMirror = null;
