@@ -7,6 +7,7 @@ const ctx = canvas.getContext("2d");
 const levelDisplay = document.getElementById("level-display");
 const statusDisplay = document.getElementById("status-display");
 const movesDisplay = document.getElementById("moves-display");
+const timerDisplay = document.getElementById("timer-display");
 const levelTitle = document.getElementById("level-title");
 const levelDesc = document.getElementById("level-desc");
 const messageEl = document.getElementById("message");
@@ -38,8 +39,9 @@ const LEVELS = [
   },
   {
     name: "Level 2: Perimeter Breach",
-    desc: "Dodge the moving security blocker! Redirect the laser around extra firewalls and sensors to disable the alarm.",
+    desc: "Beat the clock! Dodge the moving security blocker and redirect the laser around obstacles to disable the alarm.",
     theme: "vault",
+    timeLimit: 45, // seconds
     rows: 6,
     cols: 7,
     playerStart: { r: 5, c: 0 },
@@ -70,8 +72,9 @@ const LEVELS = [
   },
   {
     name: "Level 3: Vault Firewall",
-    desc: "Navigate dual moving blockers, tripwire sensors, and a multi-bounce laser maze to hack the Vault Core.",
+    desc: "Tight time limit! Navigate dual moving blockers, tripwire sensors, and a multi-bounce laser maze.",
     theme: "vault",
+    timeLimit: 60, // seconds
     rows: 6,
     cols: 7,
     playerStart: { r: 5, c: 0 },
@@ -118,6 +121,9 @@ let currentLevelIndex = 0;
 let moves = 0;
 let mirrors = [];
 let levelWon = false;
+let levelFailed = false;
+let timeRemaining = null;
+let lastFrameTime = performance.now();
 let laserAlertMsg = "";
 let laserAlertUntil = 0;
 
@@ -304,6 +310,9 @@ function loadLevel(index) {
   const level = getLevel();
   moves = 0;
   levelWon = false;
+  levelFailed = false;
+  timeRemaining = level.timeLimit ? level.timeLimit : null;
+  lastFrameTime = performance.now();
   resetSecurityAlarm();
   mirrors = level.mirrors.map((m) => ({ ...m }));
 
@@ -469,6 +478,28 @@ function drawSecurityRoom(level) {
 function drawGame() {
   const level = getLevel();
   const now = performance.now();
+  const dt = (now - lastFrameTime) / 1000;
+  lastFrameTime = now;
+
+  // Update countdown timer for timed levels
+  if (timeRemaining !== null && !levelWon && !levelFailed) {
+    timeRemaining = Math.max(0, timeRemaining - dt);
+    if (timeRemaining <= 0) {
+      levelFailed = true;
+    }
+  }
+
+  // Update HUD timer display
+  if (timerDisplay) {
+    if (timeRemaining === null) {
+      timerDisplay.textContent = "∞";
+      timerDisplay.style.color = "#84a0c4";
+    } else {
+      timerDisplay.textContent = `${Math.ceil(timeRemaining)}s`;
+      timerDisplay.style.color = timeRemaining <= 10 ? "#ff3b5c" : "#ffb800";
+    }
+  }
+
   const blockers = getMovingBlockerPositions(level, now);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -646,7 +677,14 @@ function drawGame() {
   drawPlayer();
 
   // Update HUD
-  if (!securityAlarm.active) {
+  if (levelFailed) {
+    securityAlarm.active = true;
+    securityAlarm.status = "ALERT";
+    statusDisplay.textContent = "TIME OUT";
+    statusDisplay.className = "value status-alert";
+    messageEl.style.color = "#ff3b5c";
+    messageEl.textContent = "Time's up! Security locked down. Click Reset Level to try again.";
+  } else if (!securityAlarm.active) {
     levelWon = true;
     statusDisplay.textContent = "ALARM DISABLED";
     statusDisplay.className = "value status-disabled";
@@ -777,6 +815,7 @@ function canMoveTo(nx, ny) {
 
 // Keyboard movement (Arrow keys & WASD)
 window.addEventListener("keydown", (e) => {
+  if (levelFailed) return;
   const key = e.key.toLowerCase();
   let dx = 0;
   let dy = 0;
@@ -840,7 +879,7 @@ function isTileFreeForMirror(r, c, ignoreMirror) {
 
 // Pointer events: click a mirror to rotate, or drag it to a new open tile
 canvas.addEventListener("pointerdown", (e) => {
-  if (levelWon) return;
+  if (levelWon || levelFailed) return;
   const pos = getCanvasCoords(e);
   const cell = coordsToCell(pos.x, pos.y);
   if (!cell) return;
