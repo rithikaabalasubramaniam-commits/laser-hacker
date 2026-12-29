@@ -4,10 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Laser Hacker</title>
-  <link rel="stylesheet" href="style.css" />
+  <!-- Connected CSS -->
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <div class="app">
+  <div class="game-container">
+    <!-- Top HUD -->
     <header class="hud">
       <div class="brand">
         <span class="badge">SYSTEM</span>
@@ -29,23 +31,16 @@
       </div>
     </header>
 
-    <main class="stage">
+    <!-- Main Game Screen -->
+    <main class="game-screen">
       <div class="briefing">
         <h2 id="level-title">Level 1: Perimeter Breach</h2>
-        <p id="level-desc">Click mirrors to rotate them and route the cyan laser beam into the Alarm Core to disable it.</p>
+        <p id="level-desc">Click mirrors on the canvas to rotate them and route the laser beam into the Alarm Core.</p>
       </div>
 
-      <div class="board-wrap">
-        <div id="grid" class="grid" role="grid" aria-label="Laser Hacker grid"></div>
-        <svg id="laser-layer" class="laser-layer" aria-hidden="true"></svg>
-      </div>
-
-      <div class="legend">
-        <span><i class="dot dot-emitter"></i> Emitter</span>
-        <span><i class="dot dot-mirror"></i> Rotatable Mirror (Click)</span>
-        <span><i class="dot dot-alarm"></i> Alarm Core (Objective)</span>
-        <span><i class="dot dot-wall"></i> Firewall</span>
-        <span><i class="dot dot-sensor"></i> Tripwire Sensor</span>
+      <!-- HTML5 Canvas Element -->
+      <div class="canvas-wrapper">
+        <canvas id="gameCanvas" width="560" height="400"></canvas>
       </div>
 
       <div class="controls">
@@ -57,6 +52,7 @@
     </main>
   </div>
 
-  <script src="game.js"></script>
+  <!-- Connected JavaScript -->
+  <script src="js/game.js"></script>
 </body>
 </html>

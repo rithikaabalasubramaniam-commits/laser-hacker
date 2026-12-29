@@ -1,0 +1,336 @@
+// Laser Hacker - HTML5 Canvas Engine
+// Objective: Route the laser beam into the Alarm Core to disable the alarm.
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const levelDisplay = document.getElementById("level-display");
+const statusDisplay = document.getElementById("status-display");
+const movesDisplay = document.getElementById("moves-display");
+const levelTitle = document.getElementById("level-title");
+const levelDesc = document.getElementById("level-desc");
+const messageEl = document.getElementById("message");
+const btnReset = document.getElementById("btn-reset");
+const btnNext = document.getElementById("btn-next");
+
+const CELL_SIZE = 72;
+
+const LEVELS = [
+  {
+    name: "Level 1: Perimeter Breach",
+    desc: "Click mirrors on the canvas to rotate them and bounce the laser beam into the Alarm Core.",
+    rows: 5,
+    cols: 6,
+    emitter: { r: 1, c: 0, dir: "R" },
+    alarm: { r: 3, c: 5 },
+    walls: [
+      { r: 1, c: 5 },
+      { r: 2, c: 2 }
+    ],
+    sensors: [],
+    mirrors: [
+      { r: 1, c: 3, type: "/" },
+      { r: 3, c: 3, type: "/" }
+    ]
+  },
+  {
+    name: "Level 2: Vault Firewall",
+    desc: "Avoid the red Tripwire Sensor! Route the laser around the firewalls to disable the vault alarm.",
+    rows: 6,
+    cols: 7,
+    emitter: { r: 0, c: 0, dir: "R" },
+    alarm: { r: 5, c: 6 },
+    walls: [
+      { r: 0, c: 5 },
+      { r: 2, c: 2 },
+      { r: 2, c: 3 },
+      { r: 3, c: 4 },
+      { r: 4, c: 1 }
+    ],
+    sensors: [{ r: 4, c: 3 }],
+    mirrors: [
+      { r: 0, c: 3, type: "/" },
+      { r: 1, c: 3, type: "/" },
+      { r: 1, c: 5, type: "/" },
+      { r: 5, c: 5, type: "/" }
+    ]
+  }
+];
+
+const DIRS = {
+  R: { dr: 0, dc: 1, arrow: "→" },
+  L: { dr: 0, dc: -1, arrow: "←" },
+  U: { dr: -1, dc: 0, arrow: "↑" },
+  D: { dr: 1, dc: 0, arrow: "↓" }
+};
+
+const REFLECT = {
+  "/": { R: "U", U: "R", L: "D", D: "L" },
+  "\\": { R: "D", D: "R", L: "U", U: "L" }
+};
+
+let currentLevelIndex = 0;
+let moves = 0;
+let mirrors = [];
+let levelWon = false;
+
+function getLevel() {
+  return LEVELS[currentLevelIndex];
+}
+
+function loadLevel(index) {
+  currentLevelIndex = index;
+  const level = getLevel();
+  moves = 0;
+  levelWon = false;
+  mirrors = level.mirrors.map((m) => ({ ...m }));
+
+  canvas.width = level.cols * CELL_SIZE;
+  canvas.height = level.rows * CELL_SIZE;
+
+  levelDisplay.textContent = `${index + 1} / ${LEVELS.length}`;
+  levelTitle.textContent = level.name;
+  levelDesc.textContent = level.desc;
+  movesDisplay.textContent = "0";
+  btnNext.hidden = true;
+  messageEl.textContent = "";
+
+  drawGame();
+}
+
+function centerOf(r, c) {
+  return {
+    x: c * CELL_SIZE + CELL_SIZE / 2,
+    y: r * CELL_SIZE + CELL_SIZE / 2
+  };
+}
+
+function traceLaser() {
+  const level = getLevel();
+  let r = level.emitter.r;
+  let c = level.emitter.c;
+  let dir = level.emitter.dir;
+  const points = [centerOf(r, c)];
+  const visited = new Set();
+  let outcome = "armed";
+  let triggeredSensor = null;
+
+  for (let step = 0; step < 64; step++) {
+    const key = `${r},${c},${dir}`;
+    if (visited.has(key)) break;
+    visited.add(key);
+
+    const nr = r + DIRS[dir].dr;
+    const nc = c + DIRS[dir].dc;
+
+    if (nr < 0 || nr >= level.rows || nc < 0 || nc >= level.cols) {
+      const cur = centerOf(r, c);
+      points.push({
+        x: cur.x + DIRS[dir].dc * (CELL_SIZE / 2),
+        y: cur.y + DIRS[dir].dr * (CELL_SIZE / 2)
+      });
+      break;
+    }
+
+    r = nr;
+    c = nc;
+    points.push(centerOf(r, c));
+
+    if (level.walls.some((w) => w.r === r && w.c === c)) break;
+
+    if (level.sensors.some((s) => s.r === r && s.c === c)) {
+      outcome = "alert";
+      triggeredSensor = { r, c };
+      break;
+    }
+
+    if (level.alarm.r === r && level.alarm.c === c) {
+      outcome = "disabled";
+      break;
+    }
+
+    const mirror = mirrors.find((m) => m.r === r && m.c === c);
+    if (mirror) {
+      dir = REFLECT[mirror.type][dir];
+    }
+  }
+
+  return { points, outcome, triggeredSensor };
+}
+
+function drawGame() {
+  const level = getLevel();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Background
+  ctx.fillStyle = "#060a12";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid lines
+  ctx.strokeStyle = "rgba(30, 47, 77, 0.55)";
+  ctx.lineWidth = 1;
+  for (let r = 0; r <= level.rows; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * CELL_SIZE);
+    ctx.lineTo(canvas.width, r * CELL_SIZE);
+    ctx.stroke();
+  }
+  for (let c = 0; c <= level.cols; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * CELL_SIZE, 0);
+    ctx.lineTo(c * CELL_SIZE, canvas.height);
+    ctx.stroke();
+  }
+
+  // Walls (Firewalls)
+  level.walls.forEach(({ r, c }) => {
+    const x = c * CELL_SIZE + 4;
+    const y = r * CELL_SIZE + 4;
+    const size = CELL_SIZE - 8;
+    ctx.fillStyle = "#16233b";
+    ctx.strokeStyle = "#2b4269";
+    ctx.lineWidth = 2;
+    ctx.fillRect(x, y, size, size);
+    ctx.strokeRect(x, y, size, size);
+  });
+
+  // Trace laser first so we know outcome
+  const { points, outcome, triggeredSensor } = traceLaser();
+  const beamColor =
+    outcome === "disabled" ? "#2cff8c" : outcome === "alert" ? "#ff3b5c" : "#00f0ff";
+
+  // Draw laser beam glow + core
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  ctx.beginPath();
+  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.strokeStyle = beamColor;
+  ctx.globalAlpha = 0.25;
+  ctx.lineWidth = 12;
+  ctx.stroke();
+
+  ctx.beginPath();
+  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Tripwire Sensors
+  level.sensors.forEach(({ r, c }) => {
+    const { x, y } = centerOf(r, c);
+    const hit = triggeredSensor && triggeredSensor.r === r && triggeredSensor.c === c;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = hit ? "#ff3b5c" : "#2b0a14";
+    ctx.strokeStyle = "#ff3b5c";
+    ctx.lineWidth = 2;
+    ctx.fillRect(-16, -16, 32, 32);
+    ctx.strokeRect(-16, -16, 32, 32);
+    ctx.restore();
+
+    ctx.fillStyle = hit ? "#fff" : "#ff3b5c";
+    ctx.font = "bold 16px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("!", x, y + 1);
+  });
+
+  // Mirrors
+  mirrors.forEach((m) => {
+    const { x, y } = centerOf(m.r, m.c);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(m.type === "/" ? -Math.PI / 4 : Math.PI / 4);
+    ctx.fillStyle = "#9ef7ff";
+    ctx.shadowColor = "#00f0ff";
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-26, -4, 52, 8);
+    ctx.restore();
+  });
+
+  // Emitter
+  const em = centerOf(level.emitter.r, level.emitter.c);
+  ctx.fillStyle = "#102a3d";
+  ctx.strokeStyle = "#00f0ff";
+  ctx.lineWidth = 2;
+  ctx.fillRect(em.x - 18, em.y - 18, 36, 36);
+  ctx.strokeRect(em.x - 18, em.y - 18, 36, 36);
+  ctx.fillStyle = "#00f0ff";
+  ctx.font = "bold 18px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(DIRS[level.emitter.dir].arrow, em.x, em.y + 1);
+
+  // Alarm Core
+  const al = centerOf(level.alarm.r, level.alarm.c);
+  const disabled = outcome === "disabled";
+  ctx.beginPath();
+  ctx.arc(al.x, al.y, 20, 0, Math.PI * 2);
+  ctx.fillStyle = disabled ? "#062b18" : "#2b1a00";
+  ctx.fill();
+  ctx.strokeStyle = disabled ? "#2cff8c" : "#ffb800";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = disabled ? "#2cff8c" : "#ffb800";
+  ctx.font = "bold 11px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("ALM", al.x, al.y + 1);
+
+  // Update HUD
+  if (outcome === "disabled") {
+    levelWon = true;
+    statusDisplay.textContent = "ALARM DISABLED";
+    statusDisplay.className = "value status-disabled";
+    messageEl.style.color = "#2cff8c";
+    if (currentLevelIndex < LEVELS.length - 1) {
+      messageEl.textContent = "Access granted! Alarm disabled. Proceed to the next level.";
+      btnNext.hidden = false;
+    } else {
+      messageEl.textContent = "All alarms disabled! You hacked the entire system.";
+    }
+  } else if (outcome === "alert") {
+    statusDisplay.textContent = "TRIPWIRE HIT";
+    statusDisplay.className = "value status-alert";
+    messageEl.style.color = "#ff3b5c";
+    messageEl.textContent = "Warning: Laser hit a tripwire sensor! Redirect the beam.";
+  } else {
+    statusDisplay.textContent = "ALARM ARMED";
+    statusDisplay.className = "value status-armed";
+    messageEl.textContent = "";
+  }
+}
+
+// Click handling on canvas
+canvas.addEventListener("click", (e) => {
+  if (levelWon) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+  const c = Math.floor(x / CELL_SIZE);
+  const r = Math.floor(y / CELL_SIZE);
+
+  const mirror = mirrors.find((m) => m.r === r && m.c === c);
+  if (mirror) {
+    mirror.type = mirror.type === "/" ? "\\" : "/";
+    moves += 1;
+    movesDisplay.textContent = String(moves);
+    drawGame();
+  }
+});
+
+btnReset.addEventListener("click", () => loadLevel(currentLevelIndex));
+btnNext.addEventListener("click", () => {
+  if (currentLevelIndex < LEVELS.length - 1) {
+    loadLevel(currentLevelIndex + 1);
+  }
+});
+
+// Start Level 1
+loadLevel(0);
