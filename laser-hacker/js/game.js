@@ -19,9 +19,10 @@ const WALL_PAD = 18; // Outer security room wall thickness
 const LEVELS = [
   {
     name: "Level 1: Perimeter Breach",
-    desc: "Click mirrors on the canvas to rotate them and bounce the laser beam into the Alarm Core.",
+    desc: "Use WASD / Arrow Keys to move your hacker. Click mirrors to rotate them and disable the Alarm Core.",
     rows: 5,
     cols: 6,
+    playerStart: { r: 4, c: 0 },
     emitter: { r: 1, c: 0, dir: "R" },
     alarm: { r: 3, c: 5 },
     walls: [
@@ -36,9 +37,10 @@ const LEVELS = [
   },
   {
     name: "Level 2: Vault Firewall",
-    desc: "Avoid the red Tripwire Sensor! Route the laser around the firewalls to disable the vault alarm.",
+    desc: "Use WASD / Arrow Keys to move around firewalls. Route the laser past the Tripwire Sensor to the Alarm Core.",
     rows: 6,
     cols: 7,
+    playerStart: { r: 5, c: 0 },
     emitter: { r: 0, c: 0, dir: "R" },
     alarm: { r: 5, c: 6 },
     walls: [
@@ -75,6 +77,15 @@ let moves = 0;
 let mirrors = [];
 let levelWon = false;
 
+// Player character state (position in pixels inside the room, facing direction)
+const player = {
+  x: 0,
+  y: 0,
+  radius: 15,
+  speed: 22,
+  facing: "R"
+};
+
 function getLevel() {
   return LEVELS[currentLevelIndex];
 }
@@ -88,6 +99,12 @@ function loadLevel(index) {
 
   canvas.width = level.cols * CELL_SIZE + WALL_PAD * 2;
   canvas.height = level.rows * CELL_SIZE + WALL_PAD * 2;
+
+  // Set player's starting position for this level
+  const start = centerOf(level.playerStart.r, level.playerStart.c);
+  player.x = start.x;
+  player.y = start.y;
+  player.facing = "R";
 
   levelDisplay.textContent = `${index + 1} / ${LEVELS.length}`;
   levelTitle.textContent = level.name;
@@ -341,6 +358,9 @@ function drawGame() {
   ctx.textBaseline = "middle";
   ctx.fillText("ALM", al.x, al.y + 1);
 
+  // Player character sprite
+  drawPlayer();
+
   // Update HUD
   if (outcome === "disabled") {
     levelWon = true;
@@ -364,6 +384,106 @@ function drawGame() {
     messageEl.textContent = "";
   }
 }
+
+function drawPlayer() {
+  const { x, y, radius, facing } = player;
+  const angle =
+    facing === "R" ? 0 : facing === "D" ? Math.PI / 2 : facing === "L" ? Math.PI : -Math.PI / 2;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // Subtle ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+  ctx.beginPath();
+  ctx.arc(-1, 2, radius + 1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hacking pack (back)
+  ctx.fillStyle = "#1b2c47";
+  ctx.strokeStyle = "#486b9e";
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-radius - 2, -9, 8, 18);
+  ctx.strokeRect(-radius - 2, -9, 8, 18);
+
+  // Body / stealth suit
+  ctx.fillStyle = "#1d3557";
+  ctx.strokeStyle = "#00f0ff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing cyan visor facing forward
+  ctx.fillStyle = "#00f0ff";
+  ctx.shadowColor = "#00f0ff";
+  ctx.shadowBlur = 8;
+  ctx.fillRect(4, -7, 7, 14);
+  ctx.restore();
+}
+
+function canMoveTo(nx, ny) {
+  const level = getLevel();
+  const minX = WALL_PAD + player.radius;
+  const maxX = WALL_PAD + level.cols * CELL_SIZE - player.radius;
+  const minY = WALL_PAD + player.radius;
+  const maxY = WALL_PAD + level.rows * CELL_SIZE - player.radius;
+
+  // Restrict to outer security room walls
+  if (nx < minX || nx > maxX || ny < minY || ny > maxY) {
+    return false;
+  }
+
+  // Restrict against internal firewall blocks
+  for (const w of level.walls) {
+    const wx = WALL_PAD + w.c * CELL_SIZE + 4;
+    const wy = WALL_PAD + w.r * CELL_SIZE + 4;
+    const size = CELL_SIZE - 8;
+    const closestX = Math.max(wx, Math.min(nx, wx + size));
+    const closestY = Math.max(wy, Math.min(ny, wy + size));
+    const dx = nx - closestX;
+    const dy = ny - closestY;
+    if (dx * dx + dy * dy < player.radius * player.radius) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// Keyboard movement (Arrow keys & WASD)
+window.addEventListener("keydown", (e) => {
+  const key = e.key.toLowerCase();
+  let dx = 0;
+  let dy = 0;
+
+  if (key === "arrowup" || key === "w") {
+    dy = -player.speed;
+    player.facing = "U";
+  } else if (key === "arrowdown" || key === "s") {
+    dy = player.speed;
+    player.facing = "D";
+  } else if (key === "arrowleft" || key === "a") {
+    dx = -player.speed;
+    player.facing = "L";
+  } else if (key === "arrowright" || key === "d") {
+    dx = player.speed;
+    player.facing = "R";
+  } else {
+    return;
+  }
+
+  e.preventDefault();
+  const nx = player.x + dx;
+  const ny = player.y + dy;
+  if (canMoveTo(nx, ny)) {
+    player.x = nx;
+    player.y = ny;
+    drawGame();
+  }
+});
 
 // Click handling on canvas
 canvas.addEventListener("click", (e) => {
