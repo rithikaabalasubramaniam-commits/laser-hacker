@@ -118,6 +118,15 @@ const REFLECT = {
   "\\": { R: "D", D: "R", L: "U", U: "L" }
 };
 
+// Main Game States System
+const GAME_STATES = {
+  PLAYING: "PLAYING",
+  WIN: "WIN",
+  LOSE: "LOSE",
+  COMPLETE: "COMPLETE"
+};
+
+let gameState = GAME_STATES.PLAYING;
 let currentLevelIndex = 0;
 let moves = 0;
 let score = 0;
@@ -321,6 +330,7 @@ function loadLevel(index) {
   moves = 0;
   levelWon = false;
   levelFailed = false;
+  gameState = GAME_STATES.PLAYING;
   timeRemaining = level.timeLimit ? level.timeLimit : null;
   lastFrameTime = performance.now();
   resetSecurityAlarm();
@@ -492,10 +502,11 @@ function drawGame() {
   lastFrameTime = now;
 
   // Update countdown timer for timed levels
-  if (timeRemaining !== null && !levelWon && !levelFailed) {
+  if (gameState === GAME_STATES.PLAYING && timeRemaining !== null) {
     timeRemaining = Math.max(0, timeRemaining - dt);
     if (timeRemaining <= 0) {
       levelFailed = true;
+      gameState = GAME_STATES.LOSE;
     }
   }
 
@@ -687,7 +698,7 @@ function drawGame() {
   drawPlayer();
 
   // Update HUD
-  if (levelFailed) {
+  if (gameState === GAME_STATES.LOSE) {
     securityAlarm.active = true;
     securityAlarm.status = "ALERT";
     statusDisplay.textContent = "TIME OUT";
@@ -697,6 +708,8 @@ function drawGame() {
   } else if (!securityAlarm.active) {
     if (!levelWon) {
       levelWon = true;
+      gameState =
+        currentLevelIndex < LEVELS.length - 1 ? GAME_STATES.WIN : GAME_STATES.COMPLETE;
       const timeBonus = timeRemaining !== null ? Math.ceil(timeRemaining) * 5 : 0;
       const levelPoints = 100 + timeBonus;
       levelScores[currentLevelIndex] = levelPoints;
@@ -729,6 +742,36 @@ function drawGame() {
     statusDisplay.textContent = "ALARM ARMED";
     statusDisplay.className = "value status-armed";
     messageEl.textContent = "";
+  }
+
+  // Draw state overlay banner on canvas for WIN / LOSE / COMPLETE
+  if (gameState !== GAME_STATES.PLAYING) {
+    ctx.save();
+    ctx.fillStyle = "rgba(7, 11, 20, 0.72)";
+    ctx.fillRect(WALL_PAD, canvas.height / 2 - 34, canvas.width - WALL_PAD * 2, 68);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 20px Segoe UI, sans-serif";
+    if (gameState === GAME_STATES.LOSE) {
+      ctx.fillStyle = "#ff3b5c";
+      ctx.fillText("SYSTEM LOCKOUT — TIME OUT", canvas.width / 2, canvas.height / 2 - 8);
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillStyle = "#e2f1ff";
+      ctx.fillText("Click Reset Level to try again", canvas.width / 2, canvas.height / 2 + 16);
+    } else if (gameState === GAME_STATES.COMPLETE) {
+      ctx.fillStyle = "#2cff8c";
+      ctx.fillText("MISSION COMPLETE — ALL ALARMS DISABLED", canvas.width / 2, canvas.height / 2 - 8);
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillStyle = "#e2f1ff";
+      ctx.fillText(`Final Score: ${score} pts`, canvas.width / 2, canvas.height / 2 + 16);
+    } else {
+      ctx.fillStyle = "#2cff8c";
+      ctx.fillText("ALARM DISABLED — LEVEL CLEARED", canvas.width / 2, canvas.height / 2 - 8);
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillStyle = "#e2f1ff";
+      ctx.fillText("Click Next Level to continue", canvas.width / 2, canvas.height / 2 + 16);
+    }
+    ctx.restore();
   }
 }
 
