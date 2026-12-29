@@ -280,3 +280,33 @@ kbd {
   font-size: 1rem;
   letter-spacing: 0.1em;
 }
+
+@media (max-width: 600px) {
+  .hud {
+    padding: 12px 14px;
+    justify-content: center;
+  }
+
+  .stats {
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .stat {
+    align-items: center;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .controls-guide {
+    grid-template-columns: 1fr;
+  }
+
+  .start-title {
+    font-size: 1.6rem;
+  }
+}
