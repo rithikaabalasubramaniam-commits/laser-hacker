@@ -30,6 +30,12 @@ const LEVELS = [
       { r: 2, c: 2 }
     ],
     sensors: [],
+    securityLasers: [
+      // Horizontal laser beam (left to right)
+      { start: { r: 2, c: 0 }, end: { r: 2, c: 1 }, interval: 2200, offset: 0 },
+      // Vertical laser beam (top to bottom)
+      { start: { r: 0, c: 4 }, end: { r: 2, c: 4 }, interval: 2600, offset: 1100 }
+    ],
     mirrors: [
       { r: 1, c: 3, type: "/" },
       { r: 3, c: 3, type: "/" }
@@ -51,6 +57,14 @@ const LEVELS = [
       { r: 4, c: 1 }
     ],
     sensors: [{ r: 4, c: 3 }],
+    securityLasers: [
+      // Vertical beam
+      { start: { r: 1, c: 2 }, end: { r: 1, c: 2 }, interval: 2000, offset: 0 },
+      // Horizontal beam
+      { start: { r: 3, c: 0 }, end: { r: 3, c: 3 }, interval: 2400, offset: 1200 },
+      // Vertical beam near exit
+      { start: { r: 2, c: 6 }, end: { r: 4, c: 6 }, interval: 2200, offset: 600 }
+    ],
     mirrors: [
       { r: 0, c: 3, type: "/" },
       { r: 1, c: 3, type: "/" },
@@ -76,6 +90,93 @@ let currentLevelIndex = 0;
 let moves = 0;
 let mirrors = [];
 let levelWon = false;
+let laserAlertMsg = "";
+let laserAlertUntil = 0;
+
+function isSecurityLaserActive(beam, now) {
+  const cycle = Math.floor((now + (beam.offset || 0)) / beam.interval);
+  return cycle % 2 === 0;
+}
+
+function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  let t = 0;
+  if (lenSq > 0) {
+    t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  }
+  const cx = x1 + t * dx;
+  const cy = y1 + t * dy;
+  return Math.hypot(px - cx, py - cy);
+}
+
+function drawSecurityLasers(level, now) {
+  let detected = false;
+
+  (level.securityLasers || []).forEach((beam) => {
+    const s = centerOf(beam.start.r, beam.start.c);
+    const e = centerOf(beam.end.r, beam.end.c);
+    const active = isSecurityLaserActive(beam, now);
+
+    // Draw emitter/receiver anchor nodes at start and end points
+    [s, e].forEach((pt) => {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = active ? "#3d0b17" : "#182236";
+      ctx.fill();
+      ctx.strokeStyle = active ? "#ff3b5c" : "#4b628a";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    if (active) {
+      // Glowing red security laser beam
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(e.x, e.y);
+      ctx.strokeStyle = "rgba(255, 59, 92, 0.3)";
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(e.x, e.y);
+      ctx.strokeStyle = "#ff3b5c";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      // Basic laser detection against player position
+      const dist = pointToSegmentDist(player.x, player.y, s.x, s.y, e.x, e.y);
+      if (dist < player.radius) {
+        detected = true;
+      }
+    } else {
+      // Faint dashed line showing beam path while deactivated
+      ctx.save();
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(e.x, e.y);
+      ctx.strokeStyle = "rgba(255, 59, 92, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+
+  if (detected && !levelWon) {
+    // Reset player to starting position on detection
+    const start = centerOf(level.playerStart.r, level.playerStart.c);
+    player.x = start.x;
+    player.y = start.y;
+    laserAlertMsg = "DETECTED! Security laser triggered — returning to start.";
+    laserAlertUntil = now + 2200;
+  }
+}
 
 // Player character state (position in pixels inside the room, facing direction)
 const player = {
@@ -358,6 +459,10 @@ function drawGame() {
   ctx.textBaseline = "middle";
   ctx.fillText("ALM", al.x, al.y + 1);
 
+  // Draw security laser beams (horizontal/vertical with activation cycle)
+  const now = performance.now();
+  drawSecurityLasers(level, now);
+
   // Player character sprite
   drawPlayer();
 
@@ -373,6 +478,11 @@ function drawGame() {
     } else {
       messageEl.textContent = "All alarms disabled! You hacked the entire system.";
     }
+  } else if (now < laserAlertUntil) {
+    statusDisplay.textContent = "DETECTED";
+    statusDisplay.className = "value status-alert";
+    messageEl.style.color = "#ff3b5c";
+    messageEl.textContent = laserAlertMsg;
   } else if (outcome === "alert") {
     statusDisplay.textContent = "TRIPWIRE HIT";
     statusDisplay.className = "value status-alert";
@@ -513,5 +623,10 @@ btnNext.addEventListener("click", () => {
   }
 });
 
-// Start Level 1
+// Start Level 1 and continuous animation loop for laser activation/deactivation
 loadLevel(0);
+function gameLoop() {
+  drawGame();
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
