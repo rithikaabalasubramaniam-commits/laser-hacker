@@ -189,11 +189,42 @@ const collisionState = {
   playerHitSecurityLaser: false
 };
 
-// Drag-and-drop state for movable mirrors
+// Drag-and-drop & hover state for interactive mirrors
 let draggedMirror = null;
+let hoveredMirror = null;
 let dragMoved = false;
 let pointerDownPos = { x: 0, y: 0 };
 let dragPos = { x: 0, y: 0 };
+
+// Lightweight visual feedback sparks
+const sparks = [];
+function spawnSparks(x, y, color = "#00f0ff", count = 8) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const speed = 1.4 + Math.random() * 2.2;
+    sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, color });
+  }
+}
+
+function updateAndDrawSparks() {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.x += s.vx;
+    s.y += s.vy;
+    s.life -= 0.045;
+    if (s.life <= 0) {
+      sparks.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = s.life;
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
 
 function getMovingBlockerPositions(level, now) {
   return (level.movingBlockers || []).map((b) => {
@@ -614,12 +645,20 @@ function drawGame() {
     ctx.fillText("!", x, y + 1);
   });
 
-  // Mirrors (movable & rotatable)
+  // Mirrors (movable, rotatable & hover-highlighted)
   mirrors.forEach((m) => {
     const isDragged = draggedMirror === m;
+    const isHovered = hoveredMirror === m && !draggedMirror;
     const pos = isDragged ? dragPos : centerOf(m.r, m.c);
     ctx.save();
     ctx.translate(pos.x, pos.y);
+    if (isHovered) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     if (isDragged) {
       ctx.globalAlpha = 0.85;
       ctx.scale(1.12, 1.12);
@@ -627,7 +666,7 @@ function drawGame() {
     ctx.rotate(m.type === "/" ? -Math.PI / 4 : Math.PI / 4);
     ctx.fillStyle = "#9ef7ff";
     ctx.shadowColor = "#00f0ff";
-    ctx.shadowBlur = isDragged ? 16 : 10;
+    ctx.shadowBlur = isDragged || isHovered ? 16 : 10;
     ctx.fillRect(-26, -4, 52, 8);
     ctx.restore();
   });
@@ -718,6 +757,9 @@ function drawGame() {
   // Player character sprite
   drawPlayer();
 
+  // Visual feedback sparks
+  updateAndDrawSparks();
+
   // Update HUD
   if (gameState === GAME_STATES.LOSE) {
     securityAlarm.active = true;
@@ -736,6 +778,8 @@ function drawGame() {
       levelScores[currentLevelIndex] = levelPoints;
       addScore(levelPoints);
       SoundManager.playWin();
+      const winPos = centerOf(level.alarm.r, level.alarm.c);
+      spawnSparks(winPos.x, winPos.y, "#2cff8c", 16);
     }
     statusDisplay.textContent = "ALARM DISABLED";
     statusDisplay.className = "value status-disabled";
@@ -977,8 +1021,12 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 canvas.addEventListener("pointermove", (e) => {
-  if (!draggedMirror) return;
   const pos = getCanvasCoords(e);
+  if (!draggedMirror) {
+    const cell = coordsToCell(pos.x, pos.y);
+    hoveredMirror = cell ? mirrors.find((m) => m.r === cell.r && m.c === cell.c) || null : null;
+    return;
+  }
   dragPos = pos;
   if (Math.hypot(pos.x - pointerDownPos.x, pos.y - pointerDownPos.y) > 8) {
     dragMoved = true;
@@ -999,6 +1047,8 @@ canvas.addEventListener("pointerup", (e) => {
       movesDisplay.textContent = String(moves);
       addScore(10);
       SoundManager.playLaser();
+      const mp = centerOf(draggedMirror.r, draggedMirror.c);
+      spawnSparks(mp.x, mp.y, "#00f0ff", 8);
     }
   } else if (!dragMoved) {
     // Click rotates mirror 90 degrees between "/" and "\"
@@ -1007,6 +1057,8 @@ canvas.addEventListener("pointerup", (e) => {
     movesDisplay.textContent = String(moves);
     addScore(10);
     SoundManager.playLaser();
+    const mp = centerOf(draggedMirror.r, draggedMirror.c);
+    spawnSparks(mp.x, mp.y, "#00f0ff", 8);
   }
 
   draggedMirror = null;
