@@ -93,6 +93,12 @@ let levelWon = false;
 let laserAlertMsg = "";
 let laserAlertUntil = 0;
 
+// Drag-and-drop state for movable mirrors
+let draggedMirror = null;
+let dragMoved = false;
+let pointerDownPos = { x: 0, y: 0 };
+let dragPos = { x: 0, y: 0 };
+
 function isSecurityLaserActive(beam, now) {
   const cycle = Math.floor((now + (beam.offset || 0)) / beam.interval);
   return cycle % 2 === 0;
@@ -417,15 +423,20 @@ function drawGame() {
     ctx.fillText("!", x, y + 1);
   });
 
-  // Mirrors
+  // Mirrors (movable & rotatable)
   mirrors.forEach((m) => {
-    const { x, y } = centerOf(m.r, m.c);
+    const isDragged = draggedMirror === m;
+    const pos = isDragged ? dragPos : centerOf(m.r, m.c);
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(pos.x, pos.y);
+    if (isDragged) {
+      ctx.globalAlpha = 0.85;
+      ctx.scale(1.12, 1.12);
+    }
     ctx.rotate(m.type === "/" ? -Math.PI / 4 : Math.PI / 4);
     ctx.fillStyle = "#9ef7ff";
     ctx.shadowColor = "#00f0ff";
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = isDragged ? 16 : 10;
     ctx.fillRect(-26, -4, 52, 8);
     ctx.restore();
   });
@@ -595,25 +606,86 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Click handling on canvas
-canvas.addEventListener("click", (e) => {
-  if (levelWon) return;
+function getCanvasCoords(e) {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
   const scaleY = canvas.height / rect.height;
-  const x = (e.clientX - rect.left) * scaleX - WALL_PAD;
-  const y = (e.clientY - rect.top) * scaleY - WALL_PAD;
-  if (x < 0 || y < 0) return;
-  const c = Math.floor(x / CELL_SIZE);
-  const r = Math.floor(y / CELL_SIZE);
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY
+  };
+}
 
-  const mirror = mirrors.find((m) => m.r === r && m.c === c);
+function coordsToCell(x, y) {
+  const lx = x - WALL_PAD;
+  const ly = y - WALL_PAD;
+  if (lx < 0 || ly < 0) return null;
+  const level = getLevel();
+  const c = Math.floor(lx / CELL_SIZE);
+  const r = Math.floor(ly / CELL_SIZE);
+  if (r < 0 || r >= level.rows || c < 0 || c >= level.cols) return null;
+  return { r, c };
+}
+
+function isTileFreeForMirror(r, c, ignoreMirror) {
+  const level = getLevel();
+  if (level.emitter.r === r && level.emitter.c === c) return false;
+  if (level.alarm.r === r && level.alarm.c === c) return false;
+  if (level.walls.some((w) => w.r === r && w.c === c)) return false;
+  if (level.sensors.some((s) => s.r === r && s.c === c)) return false;
+  if (mirrors.some((m) => m !== ignoreMirror && m.r === r && m.c === c)) return false;
+  return true;
+}
+
+// Pointer events: click a mirror to rotate, or drag it to a new open tile
+canvas.addEventListener("pointerdown", (e) => {
+  if (levelWon) return;
+  const pos = getCanvasCoords(e);
+  const cell = coordsToCell(pos.x, pos.y);
+  if (!cell) return;
+
+  const mirror = mirrors.find((m) => m.r === cell.r && m.c === cell.c);
   if (mirror) {
-    mirror.type = mirror.type === "/" ? "\\" : "/";
+    draggedMirror = mirror;
+    dragMoved = false;
+    pointerDownPos = pos;
+    dragPos = pos;
+    canvas.setPointerCapture(e.pointerId);
+  }
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!draggedMirror) return;
+  const pos = getCanvasCoords(e);
+  dragPos = pos;
+  if (Math.hypot(pos.x - pointerDownPos.x, pos.y - pointerDownPos.y) > 8) {
+    dragMoved = true;
+  }
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (!draggedMirror) return;
+  const pos = getCanvasCoords(e);
+  const target = coordsToCell(pos.x, pos.y);
+
+  if (dragMoved && target && isTileFreeForMirror(target.r, target.c, draggedMirror)) {
+    // Move mirror to the new open tile
+    if (draggedMirror.r !== target.r || draggedMirror.c !== target.c) {
+      draggedMirror.r = target.r;
+      draggedMirror.c = target.c;
+      moves += 1;
+      movesDisplay.textContent = String(moves);
+    }
+  } else if (!dragMoved) {
+    // Click rotates mirror 90 degrees between "/" and "\"
+    draggedMirror.type = draggedMirror.type === "/" ? "\\" : "/";
     moves += 1;
     movesDisplay.textContent = String(moves);
-    drawGame();
   }
+
+  draggedMirror = null;
+  dragMoved = false;
+  drawGame();
 });
 
 btnReset.addEventListener("click", () => loadLevel(currentLevelIndex));
