@@ -38,31 +38,40 @@ const LEVELS = [
   },
   {
     name: "Level 2: Perimeter Breach",
-    desc: "Use WASD / Arrow Keys to move your hacker. Click mirrors to rotate them and disable the Alarm Core.",
-    rows: 5,
-    cols: 6,
-    playerStart: { r: 4, c: 0 },
+    desc: "Dodge the moving security blocker! Redirect the laser around extra firewalls and sensors to disable the alarm.",
+    theme: "vault",
+    rows: 6,
+    cols: 7,
+    playerStart: { r: 5, c: 0 },
     emitter: { r: 1, c: 0, dir: "R" },
-    alarm: { r: 3, c: 5 },
+    alarm: { r: 4, c: 6 },
     walls: [
+      { r: 0, c: 4 },
       { r: 1, c: 5 },
-      { r: 2, c: 2 }
+      { r: 2, c: 2 },
+      { r: 3, c: 4 },
+      { r: 4, c: 1 }
     ],
-    sensors: [],
+    sensors: [
+      { r: 5, c: 3 }
+    ],
+    movingBlockers: [
+      // Moves vertically between row 1 and row 4 in col 2 (wait—col 2 has wall at r=2, so use col 5 or col 1)
+      { axis: "v", col: 5, minRow: 2, maxRow: 4, speed: 0.0018, phase: 0 }
+    ],
     securityLasers: [
-      // Horizontal laser beam (left to right)
       { start: { r: 2, c: 0 }, end: { r: 2, c: 1 }, interval: 2200, offset: 0 },
-      // Vertical laser beam (top to bottom)
-      { start: { r: 0, c: 4 }, end: { r: 2, c: 4 }, interval: 2600, offset: 1100 }
+      { start: { r: 0, c: 3 }, end: { r: 0, c: 3 }, interval: 2400, offset: 900 }
     ],
     mirrors: [
-      { r: 1, c: 3, type: "/" },
-      { r: 3, c: 3, type: "/" }
+      { r: 1, c: 3, type: "/" },  // needs "\" -> down
+      { r: 4, c: 3, type: "/" }   // needs "\" -> right to alarm (timed past blocker at col 5!)
     ]
   },
   {
     name: "Level 3: Vault Firewall",
-    desc: "Use WASD / Arrow Keys to move around firewalls. Route the laser past the Tripwire Sensor to the Alarm Core.",
+    desc: "Navigate dual moving blockers, tripwire sensors, and a multi-bounce laser maze to hack the Vault Core.",
+    theme: "vault",
     rows: 6,
     cols: 7,
     playerStart: { r: 5, c: 0 },
@@ -76,12 +85,12 @@ const LEVELS = [
       { r: 4, c: 1 }
     ],
     sensors: [{ r: 4, c: 3 }],
+    movingBlockers: [
+      { axis: "h", row: 3, minCol: 0, maxCol: 3, speed: 0.0022, phase: 0 },
+      { axis: "v", col: 5, minRow: 2, maxRow: 4, speed: 0.0019, phase: 1.5 }
+    ],
     securityLasers: [
-      // Vertical beam
-      { start: { r: 1, c: 2 }, end: { r: 1, c: 2 }, interval: 2000, offset: 0 },
-      // Horizontal beam
       { start: { r: 3, c: 0 }, end: { r: 3, c: 3 }, interval: 2400, offset: 1200 },
-      // Vertical beam near exit
       { start: { r: 2, c: 6 }, end: { r: 4, c: 6 }, interval: 2200, offset: 600 }
     ],
     mirrors: [
@@ -140,6 +149,55 @@ let draggedMirror = null;
 let dragMoved = false;
 let pointerDownPos = { x: 0, y: 0 };
 let dragPos = { x: 0, y: 0 };
+
+function getMovingBlockerPositions(level, now) {
+  return (level.movingBlockers || []).map((b) => {
+    const t = (Math.sin(now * b.speed + (b.phase || 0)) + 1) / 2;
+    if (b.axis === "v") {
+      const rFloat = b.minRow + t * (b.maxRow - b.minRow);
+      return {
+        x: WALL_PAD + b.col * CELL_SIZE + CELL_SIZE / 2,
+        y: WALL_PAD + rFloat * CELL_SIZE + CELL_SIZE / 2,
+        r: Math.round(rFloat),
+        c: b.col
+      };
+    } else {
+      const cFloat = b.minCol + t * (b.maxCol - b.minCol);
+      return {
+        x: WALL_PAD + cFloat * CELL_SIZE + CELL_SIZE / 2,
+        y: WALL_PAD + b.row * CELL_SIZE + CELL_SIZE / 2,
+        r: b.row,
+        c: Math.round(cFloat)
+      };
+    }
+  });
+}
+
+function drawMovingBlockers(blockers) {
+  blockers.forEach((b) => {
+    const size = CELL_SIZE - 20;
+    const x = b.x - size / 2;
+    const y = b.y - size / 2;
+    ctx.save();
+    ctx.fillStyle = "#3a1624";
+    ctx.strokeStyle = "#ff5c7c";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "rgba(255, 59, 92, 0.45)";
+    ctx.shadowBlur = 10;
+    ctx.fillRect(x, y, size, size);
+    ctx.strokeRect(x, y, size, size);
+
+    // Hazard stripe inside moving blocker
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255, 184, 0, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + size - 8);
+    ctx.lineTo(x + size - 8, y + 8);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
 
 function isSecurityLaserActive(beam, now) {
   const cycle = Math.floor((now + (beam.offset || 0)) / beam.interval);
@@ -274,7 +332,7 @@ function centerOf(r, c) {
   };
 }
 
-function traceLaser() {
+function traceLaser(blockers = []) {
   const level = getLevel();
   let r = level.emitter.r;
   let c = level.emitter.c;
@@ -307,6 +365,7 @@ function traceLaser() {
     points.push(centerOf(r, c));
 
     if (level.walls.some((w) => w.r === r && w.c === c)) break;
+    if (blockers.some((b) => b.r === r && b.c === c)) break;
 
     if (level.sensors.some((s) => s.r === r && s.c === c)) {
       outcome = "alert";
@@ -337,10 +396,11 @@ function drawSecurityRoom(level) {
   const roomW = level.cols * CELL_SIZE;
   const roomH = level.rows * CELL_SIZE;
 
-  // Outer reinforced concrete / steel perimeter wall
-  ctx.fillStyle = "#162033";
+  // Outer reinforced concrete / steel perimeter wall (distinct Vault theme for levels 2 & 3)
+  const isVault = level.theme === "vault";
+  ctx.fillStyle = isVault ? "#1d1421" : "#162033";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "#2b3e5e";
+  ctx.strokeStyle = isVault ? "#522536" : "#2b3e5e";
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
 
@@ -402,6 +462,8 @@ function drawSecurityRoom(level) {
 
 function drawGame() {
   const level = getLevel();
+  const now = performance.now();
+  const blockers = getMovingBlockerPositions(level, now);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Draw 2D security room background, walls, floor tiles, and laser security zone
@@ -428,8 +490,8 @@ function drawGame() {
     ctx.stroke();
   });
 
-  // Trace laser first so we know outcome
-  const { points, outcome, triggeredSensor } = traceLaser();
+  // Trace laser first (including moving blockers!) so we know outcome
+  const { points, outcome, triggeredSensor } = traceLaser(blockers);
   const beamColor =
     outcome === "disabled" ? "#2cff8c" : outcome === "alert" ? "#ff3b5c" : "#00f0ff";
 
@@ -505,8 +567,10 @@ function drawGame() {
   ctx.fillText(DIRS[level.emitter.dir].arrow, em.x, em.y + 1);
 
   // Draw security laser beams (horizontal/vertical with activation cycle)
-  const now = performance.now();
   drawSecurityLasers(level, now);
+
+  // Draw moving security blockers
+  drawMovingBlockers(blockers);
 
   // Update security alarm activation / disabling state
   if (outcome === "disabled") {
