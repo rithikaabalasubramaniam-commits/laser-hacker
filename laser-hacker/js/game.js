@@ -13,6 +13,7 @@ const levelTitle = document.getElementById("level-title");
 const levelDesc = document.getElementById("level-desc");
 const messageEl = document.getElementById("message");
 const btnReset = document.getElementById("btn-reset");
+const btnRestart = document.getElementById("btn-restart");
 const btnNext = document.getElementById("btn-next");
 
 const CELL_SIZE = 72;
@@ -991,6 +992,14 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 btnReset.addEventListener("click", () => loadLevel(currentLevelIndex));
+btnRestart.addEventListener("click", () => {
+  score = 0;
+  levelScores = [];
+  if (scoreDisplay) scoreDisplay.textContent = "0";
+  laserAlertMsg = "";
+  laserAlertUntil = 0;
+  loadLevel(0);
+});
 btnNext.addEventListener("click", () => {
   if (currentLevelIndex < LEVELS.length - 1) {
     loadLevel(currentLevelIndex + 1);
